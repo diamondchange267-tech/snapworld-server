@@ -9,27 +9,23 @@ import java.util.Map;
 @RestController
 public class StatusController {
 
+    // PUBLIC BACKEND HOME PAGE
     @GetMapping("/")
     public Map<String, Object> home() {
         return Map.of(
-            "application", "SNAPWORLD",
-            "status", "ONLINE",
-            "message", "SNAPWORLD backend is running."
+                "application", "SNAPWORLD",
+                "status", "ONLINE",
+                "message", "SNAPWORLD backend is running."
         );
     }
 
-    @GetMapping("/api/status")
-    public Map<String, Object> status() {
-        return Map.of(
-            "application", "SNAPWORLD",
-            "status", "ONLINE"
-        );
-    }
-
+    // PUBLIC HEALTH CHECK
+    // /api/status is already handled by ServerController.
     @GetMapping("/api/health")
     public Map<String, Object> health() {
         return Map.of(
-            "status", "UP"
+                "application", "SNAPWORLD",
+                "status", "UP"
         );
     }
 }
