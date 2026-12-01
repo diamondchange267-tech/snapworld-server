@@ -6,13 +6,13 @@
 
 -- 1. USERS
 CREATE TABLE IF NOT EXISTS users (
-                                     id BIGSERIAL PRIMARY KEY,
-                                     username VARCHAR(100) NOT NULL,
-                                     email VARCHAR(254) NOT NULL,
-                                     password_hash VARCHAR(255) NOT NULL,
-                                     phone_number VARCHAR(20) NOT NULL,
-                                     phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
-                                     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(100) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    phone_number VARCHAR(20) NOT NULL,
+    phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
@@ -27,23 +27,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_number
 
 -- 2. PHONE VERIFICATIONS
 CREATE TABLE IF NOT EXISTS phone_verifications (
-                                                   id BIGSERIAL PRIMARY KEY,
-                                                   phone_number VARCHAR(20) NOT NULL UNIQUE,
-                                                   code_hash VARCHAR(255) NOT NULL,
-                                                   expires_at TIMESTAMPTZ NOT NULL,
-                                                   attempts INTEGER NOT NULL DEFAULT 0,
-                                                   verified_at TIMESTAMPTZ,
-                                                   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id BIGSERIAL PRIMARY KEY,
+    phone_number VARCHAR(20) NOT NULL UNIQUE,
+    code_hash VARCHAR(255) NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    verified_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 
 -- 3. MESSAGES
 CREATE TABLE IF NOT EXISTS messages (
-                                        id BIGSERIAL PRIMARY KEY,
-                                        sender_username VARCHAR(100) NOT NULL,
-                                        receiver_username VARCHAR(100) NOT NULL,
-                                        message_text TEXT NOT NULL,
-                                        sent_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id BIGSERIAL PRIMARY KEY,
+    sender_username VARCHAR(100) NOT NULL,
+    receiver_username VARCHAR(100) NOT NULL,
+    message_text TEXT NOT NULL,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_sender
@@ -58,24 +58,24 @@ CREATE INDEX IF NOT EXISTS idx_messages_sent_at
 
 -- 4. INVITATION REFERENCE CODES
 CREATE TABLE IF NOT EXISTS reference_codes (
-                                               id BIGSERIAL PRIMARY KEY,
-                                               code_hash VARCHAR(64) NOT NULL UNIQUE,
+    id BIGSERIAL PRIMARY KEY,
+    code_hash VARCHAR(64) NOT NULL UNIQUE,
 
-                                               created_by BIGINT NOT NULL
-                                                   REFERENCES users(id) ON DELETE CASCADE,
+    created_by BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
 
-                                               redeemed_by BIGINT
-                                                                     REFERENCES users(id) ON DELETE SET NULL,
+    redeemed_by BIGINT
+        REFERENCES users(id) ON DELETE SET NULL,
 
-                                               expires_at TIMESTAMPTZ NOT NULL,
-                                               redeemed_at TIMESTAMPTZ,
-                                               created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMPTZ NOT NULL,
+    redeemed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-                                               CONSTRAINT chk_reference_code_not_self_redeemed
-                                                   CHECK (redeemed_by IS NULL OR redeemed_by <> created_by),
+    CONSTRAINT chk_reference_code_not_self_redeemed
+        CHECK (redeemed_by IS NULL OR redeemed_by <> created_by),
 
-                                               CONSTRAINT chk_reference_code_redemption
-                                                   CHECK (redeemed_by IS NULL OR redeemed_at IS NOT NULL)
+    CONSTRAINT chk_reference_code_redemption
+        CHECK (redeemed_by IS NULL OR redeemed_at IS NOT NULL)
 );
 
 CREATE INDEX IF NOT EXISTS idx_reference_codes_created_by
@@ -90,16 +90,15 @@ CREATE INDEX IF NOT EXISTS idx_reference_codes_redeemed_by
 
 -- 5. SECURE LOGIN SESSIONS
 CREATE TABLE IF NOT EXISTS user_sessions (
-                                             id BIGSERIAL PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
 
-                                             user_id BIGINT NOT NULL
-                                                 REFERENCES users(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
 
-                                             token_hash VARCHAR(64) NOT NULL UNIQUE,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
 
-                                             expires_at TIMESTAMPTZ NOT NULL,
-
-                                             created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id
@@ -111,21 +110,18 @@ CREATE INDEX IF NOT EXISTS idx_user_sessions_expires_at
 
 -- 6. SNAPWORLD MATCH REFERENCES
 CREATE TABLE IF NOT EXISTS match_references (
-                                                id BIGSERIAL PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
+    reference_code VARCHAR(40) NOT NULL UNIQUE,
+    home_team VARCHAR(100) NOT NULL,
+    away_team VARCHAR(100) NOT NULL,
 
-                                                reference_code VARCHAR(40) NOT NULL UNIQUE,
+    created_by BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
 
-                                                home_team VARCHAR(100) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-                                                away_team VARCHAR(100) NOT NULL,
-
-                                                created_by BIGINT NOT NULL
-                                                    REFERENCES users(id) ON DELETE CASCADE,
-
-                                                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-                                                CONSTRAINT chk_different_match_teams
-                                                    CHECK (LOWER(home_team) <> LOWER(away_team))
+    CONSTRAINT chk_different_match_teams
+        CHECK (LOWER(home_team) <> LOWER(away_team))
 );
 
 CREATE INDEX IF NOT EXISTS idx_match_references_created_by
@@ -135,8 +131,63 @@ CREATE INDEX IF NOT EXISTS idx_match_references_created_at
     ON match_references(created_at);
 
 
--- 7. DATABASE TABLE VERIFICATION
-SELECT table_name
-FROM information_schema.tables
-WHERE table_schema = 'public'
-ORDER BY table_name;
+-- 7. SNAPWORLD FRIEND REQUESTS
+CREATE TABLE IF NOT EXISTS friend_requests (
+    id BIGSERIAL PRIMARY KEY,
+
+    requester_id BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    recipient_id BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    responded_at TIMESTAMPTZ,
+
+    CONSTRAINT chk_friend_request_different_users
+        CHECK (requester_id <> recipient_id),
+
+    CONSTRAINT chk_friend_request_status
+        CHECK (status IN ('PENDING', 'ACCEPTED', 'DECLINED'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_friend_requests_recipient
+    ON friend_requests(recipient_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_friend_requests_requester
+    ON friend_requests(requester_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_friend_requests_created
+    ON friend_requests(created_at);
+
+
+-- 8. SNAPWORLD FRIENDSHIPS
+CREATE TABLE IF NOT EXISTS friendships (
+    id BIGSERIAL PRIMARY KEY,
+
+    user_one_id BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    user_two_id BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT chk_friendship_different_users
+        CHECK (user_one_id < user_two_id),
+
+    CONSTRAINT uq_friendship_pair
+        UNIQUE (user_one_id, user_two_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_friendships_user_one
+    ON friendships(user_one_id);
+
+CREATE INDEX IF NOT EXISTS idx_friendships_user_two
+    ON friendships(user_two_id);
+
+CREATE INDEX IF NOT EXISTS idx_friendships_created
+    ON friendships(created_at);
