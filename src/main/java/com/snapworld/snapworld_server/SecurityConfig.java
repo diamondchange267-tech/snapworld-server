@@ -42,21 +42,27 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
-                // Public backend health endpoints
+                // Public health endpoints
                 .requestMatchers(
                     "/",
                     "/api/status",
                     "/api/health"
                 ).permitAll()
 
-                // Public registration and login
+                // Registration and login
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/register",
                     "/api/auth/login"
                 ).permitAll()
 
-                // Everything else requires authentication
+                // Allow video players to open streams without a Bearer token.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/videos/*/stream"
+                ).permitAll()
+
+                // All other API operations require authentication.
                 .anyRequest().authenticated()
             )
 
