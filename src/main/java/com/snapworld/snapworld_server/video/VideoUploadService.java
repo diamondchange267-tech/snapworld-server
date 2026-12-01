@@ -1,6 +1,9 @@
 
 package com.snapworld.snapworld_server.video;
 
+import com.cloudinary.Cloudinary;
+import com.cloudinary.utils.ObjectUtils;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -9,11 +12,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class VideoUploadService {
+
+    private static final long MAX_FILE_SIZE =
+            100L * 1024L * 1024L;
 
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "video/mp4",
@@ -21,59 +29,170 @@ public class VideoUploadService {
             "video/quicktime"
     );
 
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            ".mp4",
+            ".webm",
+            ".mov"
+    );
+
+    private static final String CLOUDINARY_FOLDER =
+            "snapworld/videos";
+
+    private final Cloudinary cloudinary;
+
+    // Kept for compatibility with older locally stored videos.
     @Value("${snapworld.video.upload-dir:${SNAPWORLD_UPLOAD_DIR:uploads/videos}}")
     private String uploadDirectory;
 
+    public VideoUploadService(Cloudinary cloudinary) {
+        this.cloudinary = cloudinary;
+    }
+
+    /**
+     * Uploads a video directly to Cloudinary.
+     *
+     * Returns the permanent HTTPS Cloudinary URL.
+     */
     public String uploadVideo(MultipartFile file) throws IOException {
 
+        validateVideo(file);
+
+        String originalName = file.getOriginalFilename();
+
+        String extension = getExtension(originalName);
+
+        String publicId = "video_" + UUID.randomUUID();
+
+        try {
+
+            Map<?, ?> result = cloudinary.uploader().upload(
+                    file.getBytes(),
+
+                    ObjectUtils.asMap(
+                            "resource_type", "video",
+                            "folder", CLOUDINARY_FOLDER,
+                            "public_id", publicId,
+                            "overwrite", false,
+                            "unique_filename", false,
+                            "use_filename", false
+                    )
+            );
+
+            Object secureUrl = result.get("secure_url");
+
+            if (!(secureUrl instanceof String)) {
+                throw new IOException(
+                        "Cloudinary did not return a secure video URL."
+                );
+            }
+
+            String videoUrl = ((String) secureUrl).trim();
+
+            if (!videoUrl.startsWith(
+                    "https://res.cloudinary.com/")) {
+
+                throw new IOException(
+                        "Cloudinary returned an invalid video URL."
+                );
+            }
+
+            return videoUrl;
+
+        } catch (IOException ex) {
+
+            throw ex;
+
+        } catch (RuntimeException ex) {
+
+            throw new IOException(
+                    "Cloudinary upload failed. Check the Railway "
+                            + "Cloudinary configuration and upload limits.",
+                    ex
+            );
+        }
+    }
+
+    /**
+     * Validates the incoming video before uploading.
+     */
+    private void validateVideo(MultipartFile file) {
+
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Please select a video.");
+            throw new IllegalArgumentException(
+                    "Please select a video."
+            );
         }
 
-        if (!ALLOWED_TYPES.contains(file.getContentType())) {
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new IllegalArgumentException(
+                    "Maximum video upload size is 100 MB."
+            );
+        }
+
+        String extension = getExtension(file.getOriginalFilename());
+
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
             throw new IllegalArgumentException(
                     "Only MP4, WEBM and MOV videos are supported."
             );
         }
 
-        String originalName = file.getOriginalFilename();
+        String contentType = file.getContentType();
 
-        String extension = ".mp4";
+        if (contentType != null && !contentType.isBlank()) {
 
-        if (originalName != null && originalName.lastIndexOf('.') >= 0) {
-            extension = originalName.substring(
-                    originalName.lastIndexOf('.')
-            ).toLowerCase();
+            String normalizedType = contentType
+                    .split(";")[0]
+                    .trim()
+                    .toLowerCase(Locale.ROOT);
+
+            if (!ALLOWED_TYPES.contains(normalizedType)) {
+                throw new IllegalArgumentException(
+                        "Unsupported video content type: "
+                                + normalizedType
+                );
+            }
         }
-
-        if (!Set.of(".mp4", ".webm", ".mov").contains(extension)) {
-            throw new IllegalArgumentException("Invalid video extension.");
-        }
-
-        Path directory = Paths.get(uploadDirectory)
-                .toAbsolutePath()
-                .normalize();
-
-        Files.createDirectories(directory);
-
-        String filename = UUID.randomUUID() + extension;
-
-        Path destination = directory.resolve(filename).normalize();
-
-        if (!destination.startsWith(directory)) {
-            throw new IOException("Invalid upload destination.");
-        }
-
-        file.transferTo(destination);
-
-        return filename;
     }
 
+    /**
+     * Safely extracts the video extension.
+     */
+    private String getExtension(String originalName) {
+
+        if (originalName == null || originalName.isBlank()) {
+            throw new IllegalArgumentException(
+                    "The video filename is missing."
+            );
+        }
+
+        String name = originalName.toLowerCase(Locale.ROOT);
+
+        int dot = name.lastIndexOf('.');
+
+        if (dot < 0) {
+            throw new IllegalArgumentException(
+                    "The video file must have an extension."
+            );
+        }
+
+        return name.substring(dot);
+    }
+
+    /**
+     * Backward compatibility for videos uploaded
+     * by the older local-storage service.
+     */
     public Path getVideoPath(String filename) throws IOException {
 
         if (filename == null ||
-                !filename.matches("[a-fA-F0-9-]+\\.(mp4|webm|mov)")) {
-            throw new IllegalArgumentException("Invalid video filename.");
+                !filename.matches(
+                        "[a-fA-F0-9-]+\\.(mp4|webm|mov)"
+                )) {
+
+            throw new IllegalArgumentException(
+                    "Invalid video filename."
+            );
         }
 
         Path directory = Paths.get(uploadDirectory)
@@ -83,7 +202,9 @@ public class VideoUploadService {
         Path video = directory.resolve(filename).normalize();
 
         if (!video.startsWith(directory) || !Files.exists(video)) {
-            throw new IOException("Video file not found.");
+            throw new IOException(
+                    "Video file not found."
+            );
         }
 
         return video;
