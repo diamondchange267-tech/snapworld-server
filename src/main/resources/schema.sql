@@ -191,3 +191,70 @@ CREATE INDEX IF NOT EXISTS idx_friendships_user_two
 
 CREATE INDEX IF NOT EXISTS idx_friendships_created
     ON friendships(created_at);
+
+
+-- 9. SNAPWORLD FOOTBALL MATCH COLLECTIONS
+-- One collection contains multiple football fixtures.
+
+CREATE TABLE IF NOT EXISTS match_collections (
+    id BIGSERIAL PRIMARY KEY,
+
+    reference_code VARCHAR(40) NOT NULL UNIQUE,
+
+    title VARCHAR(120) NOT NULL,
+
+    created_by BIGINT NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_collections_created_by
+    ON match_collections(created_by);
+
+CREATE INDEX IF NOT EXISTS idx_match_collections_created_at
+    ON match_collections(created_at);
+
+
+-- 10. SNAPWORLD MATCH COLLECTION ITEMS
+-- Each row represents one football fixture in a collection.
+
+CREATE TABLE IF NOT EXISTS match_collection_items (
+    id BIGSERIAL PRIMARY KEY,
+
+    collection_id BIGINT NOT NULL
+        REFERENCES match_collections(id) ON DELETE CASCADE,
+
+    match_id VARCHAR(100) NOT NULL,
+
+    competition VARCHAR(120) NOT NULL DEFAULT '',
+
+    home_team VARCHAR(100) NOT NULL,
+
+    away_team VARCHAR(100) NOT NULL,
+
+    kickoff VARCHAR(80) NOT NULL DEFAULT '',
+
+    match_status VARCHAR(40) NOT NULL DEFAULT '',
+
+    score VARCHAR(40) NOT NULL DEFAULT '',
+
+    sort_order INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT chk_collection_different_teams
+        CHECK (LOWER(home_team) <> LOWER(away_team))
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_collection_items_collection
+    ON match_collection_items(collection_id);
+
+CREATE INDEX IF NOT EXISTS idx_match_collection_items_match_id
+    ON match_collection_items(match_id);
+
+CREATE INDEX IF NOT EXISTS idx_match_collection_items_sort
+    ON match_collection_items(collection_id, sort_order);
+
+
+-- =====================================================
+-- END OF SNAPWORLD DATABASE SCHEMA
+-- =====================================================
