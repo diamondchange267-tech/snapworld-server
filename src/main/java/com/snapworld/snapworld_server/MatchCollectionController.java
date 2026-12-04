@@ -305,9 +305,9 @@ public class MatchCollectionController {
     // GENERATE UNIQUE COLLECTION CODE
     private String generateCode() {
 
-        StringBuilder code = new StringBuilder("SW-COL-");
+        StringBuilder code = new StringBuilder("SWL-");
 
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 3; i++) {
             code.append(
                     ALPHABET.charAt(
                             random.nextInt(ALPHABET.length())
