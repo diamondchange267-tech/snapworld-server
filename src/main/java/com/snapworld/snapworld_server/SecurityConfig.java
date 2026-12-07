@@ -49,6 +49,12 @@ public class SecurityConfig {
                     "/api/health"
                 ).permitAll()
 
+                // Public call page only
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/call.html"
+                ).permitAll()
+
                 // Registration and login
                 .requestMatchers(
                     HttpMethod.POST,
@@ -56,13 +62,13 @@ public class SecurityConfig {
                     "/api/auth/login"
                 ).permitAll()
 
-                // Allow video players to open streams without a Bearer token.
+                // Public video streams
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/videos/*/stream"
                 ).permitAll()
 
-                // All other API operations require authentication.
+                // All other API operations require authentication
                 .anyRequest().authenticated()
             )
 
