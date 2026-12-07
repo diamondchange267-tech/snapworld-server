@@ -1,0 +1,450 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNAPWORLD Call</title>
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #020c23;
+            color: #eff8ff;
+            font-family: Arial, sans-serif;
+        }
+        header {
+            padding: 18px 24px;
+            background: #031231;
+            border-bottom: 1px solid #174c84;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .brand { font-size: 21px; font-weight: bold; letter-spacing: 2px; }
+        .brand span { color: #00d7ff; }
+        #status { color: #96b7d8; font-size: 13px; }
+        main { max-width: 1200px; margin: auto; padding: 24px; }
+        #stage {
+            min-height: 65vh;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        .tile {
+            position: relative;
+            min-height: 250px;
+            background: #051d3d;
+            border: 1px solid #174c84;
+            border-radius: 18px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tile video {
+            width: 100%;
+            height: 100%;
+            min-height: 250px;
+            object-fit: cover;
+        }
+        .tile-name {
+            position: absolute;
+            bottom: 12px;
+            left: 14px;
+            background: rgba(2, 12, 35, .8);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        #localTile {
+            position: fixed;
+            right: 24px;
+            bottom: 110px;
+            width: 220px;
+            min-height: 145px;
+            z-index: 3;
+            box-shadow: 0 8px 28px #0008;
+        }
+        #localTile video { min-height: 145px; }
+        #localTile .tile-name { font-size: 11px; }
+        #audioContainer { display: none; }
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 22px;
+        }
+        button {
+            border: 1px solid #23618f;
+            border-radius: 12px;
+            background: #031231;
+            color: #eff8ff;
+            padding: 13px 20px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button:hover { border-color: #00d7ff; color: #00d7ff; }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        .hangup {
+            background: #7d2435;
+            border-color: #b94458;
+        }
+        .hangup:hover { color: white; background: #a52d43; }
+        #startButton {
+            display: block;
+            margin: 35px auto;
+            padding: 16px 34px;
+            background: #06365a;
+            border-color: #00bfe8;
+            font-size: 16px;
+        }
+        #message {
+            text-align: center;
+            color: #96b7d8;
+            padding: 15px;
+            line-height: 1.6;
+        }
+        @media (max-width: 650px) {
+            main { padding: 12px; }
+            #stage { min-height: 55vh; }
+            #localTile {
+                width: 125px;
+                min-height: 100px;
+                right: 12px;
+                bottom: 115px;
+            }
+            #localTile video { min-height: 100px; }
+        }
+    </style>
+</head>
+<body>
+<header>
+    <div class="brand">SNAP<span>WORLD</span></div>
+    <div id="status">Ready to connect</div>
+</header>
+
+<main>
+    <div id="message">
+        Your call is private to members of this SNAPWORLD conversation.
+        Select Start Call to connect your camera and microphone.
+    </div>
+
+    <button id="startButton">Start Video Call</button>
+
+    <section id="stage"></section>
+
+    <div class="tile" id="localTile" style="display:none">
+        <div class="tile-name">You</div>
+    </div>
+
+    <div id="audioContainer"></div>
+
+    <div class="controls">
+        <button id="micButton" disabled>Mute microphone</button>
+        <button id="cameraButton" disabled>Turn camera off</button>
+        <button id="hangupButton" class="hangup" disabled>End call</button>
+    </div>
+</main>
+
+<script>
+(() => {
+    "use strict";
+
+    const BACKEND = window.location.origin;
+
+    const statusEl = document.getElementById("status");
+    const messageEl = document.getElementById("message");
+    const startButton = document.getElementById("startButton");
+    const micButton = document.getElementById("micButton");
+    const cameraButton = document.getElementById("cameraButton");
+    const hangupButton = document.getElementById("hangupButton");
+    const stage = document.getElementById("stage");
+    const localTile = document.getElementById("localTile");
+    const audioContainer = document.getElementById("audioContainer");
+
+    // Read the short-lived launch information from the URL fragment.
+    const params = new URLSearchParams(window.location.hash.substring(1));
+    const appToken = params.get("token");
+    const conversationId = params.get("conversationId");
+    const callMode = params.get("mode") || "video";
+
+    // Remove credentials from the visible browser address immediately.
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+
+    let room = null;
+    let microphoneOn = true;
+    let cameraOn = callMode === "video";
+    let connected = false;
+
+    function setStatus(text) {
+        statusEl.textContent = text;
+    }
+
+    function showError(text) {
+        setStatus("Call error");
+        messageEl.textContent = text;
+    }
+
+    function makeVideoTile(name, isLocal) {
+        const tile = document.createElement("div");
+        tile.className = "tile";
+
+        const label = document.createElement("div");
+        label.className = "tile-name";
+        label.textContent = name;
+        tile.appendChild(label);
+
+        if (isLocal) {
+            localTile.replaceChildren(label);
+            localTile.style.display = "flex";
+            return localTile;
+        }
+
+        stage.appendChild(tile);
+        return tile;
+    }
+
+    function attachTrack(track, participant, isLocal) {
+        if (!track) return;
+
+        const isVideo = track.kind === "video";
+
+        if (isVideo) {
+            const tile = makeVideoTile(
+                isLocal ? "You" : (participant.name || participant.identity || "Participant"),
+                isLocal
+            );
+
+            const video = track.attach();
+            video.autoplay = true;
+            video.playsInline = true;
+            video.muted = isLocal;
+            video.style.width = "100%";
+            video.style.height = "100%";
+            video.style.objectFit = "cover";
+
+            tile.insertBefore(video, tile.firstChild);
+        } else {
+            const audio = track.attach();
+            audio.autoplay = true;
+            audioContainer.appendChild(audio);
+        }
+    }
+
+    function detachTrack(track) {
+        if (!track) return;
+        track.detach().forEach(element => element.remove());
+    }
+
+    function attachExistingParticipantTracks(participant) {
+        participant.trackPublications.forEach(publication => {
+            if (publication.isSubscribed && publication.track) {
+                attachTrack(publication.track, participant, false);
+            }
+        });
+    }
+
+    async function startCall() {
+        if (!appToken || !conversationId) {
+            showError("Call information is missing. Close this page and start the call from SNAPWORLD Inbox.");
+            return;
+        }
+
+        if (!window.LivekitClient) {
+            showError("The LiveKit browser library could not load. Check your internet connection and reload this page.");
+            return;
+        }
+
+        startButton.disabled = true;
+        setStatus("Requesting secure call access...");
+        messageEl.textContent = "Connecting to your SNAPWORLD conversation...";
+
+        try {
+            // Ask SNAPWORLD Railway for a user-specific LiveKit token.
+            const response = await fetch(BACKEND + "/api/calls/token", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + appToken
+                },
+                body: JSON.stringify({
+                    conversationId: Number(conversationId)
+                })
+            });
+
+            if (!response.ok) {
+                const detail = await response.text();
+                throw new Error("SNAPWORLD rejected the call request (" +
+                    response.status + "). " + detail.substring(0, 220));
+            }
+
+            const data = await response.json();
+
+            if (!data.serverUrl || !data.token) {
+                throw new Error("The server did not return the LiveKit connection details.");
+            }
+
+            const { Room, RoomEvent } = window.LivekitClient;
+
+            room = new Room({
+                adaptiveStream: true,
+                dynacast: true
+            });
+
+            room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+                attachTrack(track, participant, false);
+            });
+
+            room.on(RoomEvent.TrackUnsubscribed, (track) => {
+                detachTrack(track);
+            });
+
+            room.on(RoomEvent.ParticipantConnected, (participant) => {
+                setStatus("Connected · " + (participant.name || participant.identity));
+                attachExistingParticipantTracks(participant);
+            });
+
+            room.on(RoomEvent.ParticipantDisconnected, () => {
+                setStatus("The other participant left the call");
+            });
+
+            room.on(RoomEvent.Disconnected, () => {
+                connected = false;
+                setStatus("Call ended");
+                messageEl.textContent = "You have left the call.";
+                startButton.disabled = false;
+                micButton.disabled = true;
+                cameraButton.disabled = true;
+                hangupButton.disabled = true;
+            });
+
+            await room.connect(data.serverUrl, data.token);
+
+            // Enable the microphone and, for video calls, the camera.
+            await room.localParticipant.setMicrophoneEnabled(true);
+
+            if (callMode === "video") {
+                await room.localParticipant.setCameraEnabled(true);
+                const cameraPublication =
+                    room.localParticipant.getTrackPublication(
+                        window.LivekitClient.Track.Source.Camera
+                    );
+
+                if (cameraPublication && cameraPublication.track) {
+                    attachTrack(cameraPublication.track, room.localParticipant, true);
+                }
+            }
+
+            connected = true;
+            microphoneOn = true;
+            cameraOn = callMode === "video";
+
+            micButton.disabled = false;
+            cameraButton.disabled = callMode !== "video";
+            hangupButton.disabled = false;
+            micButton.textContent = "Mute microphone";
+            cameraButton.textContent = "Turn camera off";
+            startButton.style.display = "none";
+
+            const count = room.remoteParticipants.size;
+            setStatus(count > 0 ? "Call connected" : "Waiting for the other person...");
+            messageEl.textContent = count > 0
+                ? "You are connected."
+                : "You are in the call room. The other participant must join this same conversation.";
+
+            room.remoteParticipants.forEach(attachExistingParticipantTracks);
+
+        } catch (error) {
+            console.error(error);
+            showError(error.message || "Unable to start the call.");
+            startButton.disabled = false;
+
+            if (room) {
+                try { await room.disconnect(); } catch (_) {}
+                room = null;
+            }
+        }
+    }
+
+    async function toggleMicrophone() {
+        if (!room || !connected) return;
+
+        try {
+            microphoneOn = !microphoneOn;
+            await room.localParticipant.setMicrophoneEnabled(microphoneOn);
+            micButton.textContent = microphoneOn
+                ? "Mute microphone"
+                : "Unmute microphone";
+        } catch (error) {
+            microphoneOn = !microphoneOn;
+            showError("Could not change microphone: " + error.message);
+        }
+    }
+
+    async function toggleCamera() {
+        if (!room || !connected) return;
+
+        try {
+            cameraOn = !cameraOn;
+            await room.localParticipant.setCameraEnabled(cameraOn);
+            cameraButton.textContent = cameraOn
+                ? "Turn camera off"
+                : "Turn camera on";
+
+            if (!cameraOn) {
+                localTile.style.display = "none";
+            } else {
+                const publication =
+                    room.localParticipant.getTrackPublication(
+                        window.LivekitClient.Track.Source.Camera
+                    );
+
+                if (publication && publication.track) {
+                    attachTrack(publication.track, room.localParticipant, true);
+                }
+            }
+        } catch (error) {
+            cameraOn = !cameraOn;
+            showError("Could not change camera: " + error.message);
+        }
+    }
+
+    async function hangUp() {
+        if (room) {
+            try {
+                await room.disconnect();
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        connected = false;
+        room = null;
+        localTile.style.display = "none";
+        stage.replaceChildren();
+        audioContainer.replaceChildren();
+        setStatus("Call ended");
+        messageEl.textContent = "You have left the call. You can close this browser tab.";
+        micButton.disabled = true;
+        cameraButton.disabled = true;
+        hangupButton.disabled = true;
+        startButton.disabled = true;
+    }
+
+    startButton.addEventListener("click", startCall);
+    micButton.addEventListener("click", toggleMicrophone);
+    cameraButton.addEventListener("click", toggleCamera);
+    hangupButton.addEventListener("click", hangUp);
+
+    window.addEventListener("beforeunload", () => {
+        if (room) room.disconnect();
+    });
+})();
+</script>
+</body>
+</html>
