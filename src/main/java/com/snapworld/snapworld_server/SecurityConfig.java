@@ -42,14 +42,14 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
-                // Public health endpoints
+                // Public endpoints
                 .requestMatchers(
                     "/",
                     "/api/status",
                     "/api/health"
                 ).permitAll()
 
-                // Public call page only
+                // Public call page
                 .requestMatchers(
                     HttpMethod.GET,
                     "/call.html"
@@ -62,13 +62,13 @@ public class SecurityConfig {
                     "/api/auth/login"
                 ).permitAll()
 
-                // Public video streams
+                // Public video streaming
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/videos/*/stream"
                 ).permitAll()
 
-                // All other API operations require authentication
+                // Everything else requires authentication
                 .anyRequest().authenticated()
             )
 
