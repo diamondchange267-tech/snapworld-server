@@ -258,3 +258,57 @@ CREATE INDEX IF NOT EXISTS idx_match_collection_items_sort
 -- =====================================================
 -- END OF SNAPWORLD DATABASE SCHEMA
 -- =====================================================
+-- SNAPWORLD social features: append this to schema.sql or run once on Railway PostgreSQL.
+-- video_id intentionally has no FK because the videos table is created by the Video JPA entity.
+
+CREATE TABLE IF NOT EXISTS follows (
+    id BIGSERIAL PRIMARY KEY,
+    follower_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    following_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_follow_different_users CHECK (follower_id <> following_id),
+    CONSTRAINT uq_follow_pair UNIQUE (follower_id, following_id)
+);
+CREATE INDEX IF NOT EXISTS idx_follows_follower ON follows(follower_id);
+CREATE INDEX IF NOT EXISTS idx_follows_following ON follows(following_id);
+CREATE INDEX IF NOT EXISTS idx_follows_created_at ON follows(created_at);
+
+CREATE TABLE IF NOT EXISTS video_likes (
+    id BIGSERIAL PRIMARY KEY,
+    video_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_video_like UNIQUE (video_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_video_likes_video ON video_likes(video_id);
+CREATE INDEX IF NOT EXISTS idx_video_likes_user ON video_likes(user_id);
+
+CREATE TABLE IF NOT EXISTS video_comments (
+    id BIGSERIAL PRIMARY KEY,
+    video_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    comment_text TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_video_comment_length CHECK (CHAR_LENGTH(comment_text) BETWEEN 1 AND 1000)
+);
+CREATE INDEX IF NOT EXISTS idx_video_comments_video_created
+    ON video_comments(video_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_video_comments_user ON video_comments(user_id);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id BIGSERIAL PRIMARY KEY,
+    recipient_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    notification_type VARCHAR(20) NOT NULL,
+    video_id BIGINT,
+    comment_id BIGINT REFERENCES video_comments(id) ON DELETE SET NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_notification_type CHECK (notification_type IN ('FOLLOW', 'LIKE', 'COMMENT')),
+    CONSTRAINT chk_notification_not_self CHECK (recipient_id <> actor_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient_created
+    ON notifications(recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread
+    ON notifications(recipient_id, is_read);
+
