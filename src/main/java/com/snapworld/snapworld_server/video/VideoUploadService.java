@@ -26,7 +26,8 @@ public class VideoUploadService {
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "video/mp4",
             "video/webm",
-            "video/quicktime"
+            "video/quicktime",
+            "application/octet-stream"
     );
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
@@ -40,7 +41,7 @@ public class VideoUploadService {
 
     private final Cloudinary cloudinary;
 
-    // Kept for compatibility with older locally stored videos.
+    // Compatibility with older locally stored videos.
     @Value("${snapworld.video.upload-dir:${SNAPWORLD_UPLOAD_DIR:uploads/videos}}")
     private String uploadDirectory;
 
@@ -49,17 +50,14 @@ public class VideoUploadService {
     }
 
     /**
-     * Uploads a video directly to Cloudinary.
-     *
-     * Returns the permanent HTTPS Cloudinary URL.
+     * Uploads a video to Cloudinary.
+     * Returns its permanent HTTPS URL.
      */
     public String uploadVideo(MultipartFile file) throws IOException {
 
         validateVideo(file);
 
-        String originalName = file.getOriginalFilename();
-
-        String extension = getExtension(originalName);
+        String extension = getExtension(file.getOriginalFilename());
 
         String publicId = "video_" + UUID.randomUUID();
 
@@ -67,7 +65,6 @@ public class VideoUploadService {
 
             Map<?, ?> result = cloudinary.uploader().upload(
                     file.getBytes(),
-
                     ObjectUtils.asMap(
                             "resource_type", "video",
                             "folder", CLOUDINARY_FOLDER,
@@ -105,15 +102,18 @@ public class VideoUploadService {
         } catch (RuntimeException ex) {
 
             throw new IOException(
-                    "Cloudinary upload failed. Check the Railway "
-                            + "Cloudinary configuration and upload limits.",
+                    "Cloudinary upload failed. Check your Cloudinary "
+                            + "configuration and upload limits.",
                     ex
             );
         }
     }
 
     /**
-     * Validates the incoming video before uploading.
+     * Validates video size, extension and MIME type.
+     *
+     * Chrome may identify a valid video as
+     * application/octet-stream.
      */
     private void validateVideo(MultipartFile file) {
 
@@ -156,7 +156,7 @@ public class VideoUploadService {
     }
 
     /**
-     * Safely extracts the video extension.
+     * Safely extracts the file extension.
      */
     private String getExtension(String originalName) {
 
@@ -180,8 +180,7 @@ public class VideoUploadService {
     }
 
     /**
-     * Backward compatibility for videos uploaded
-     * by the older local-storage service.
+     * Supports older videos stored locally.
      */
     public Path getVideoPath(String filename) throws IOException {
 
@@ -201,7 +200,9 @@ public class VideoUploadService {
 
         Path video = directory.resolve(filename).normalize();
 
-        if (!video.startsWith(directory) || !Files.exists(video)) {
+        if (!video.startsWith(directory) ||
+                !Files.exists(video)) {
+
             throw new IOException(
                     "Video file not found."
             );
