@@ -88,28 +88,40 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
+                // Allow browser preflight requests.
                 .requestMatchers(
                     HttpMethod.OPTIONS,
                     "/**"
                 ).permitAll()
 
+                // Public application and health endpoints.
                 .requestMatchers(
                     "/",
                     "/api/status",
                     "/api/health"
                 ).permitAll()
 
+                // Public authentication endpoints.
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/register",
                     "/api/auth/login"
                 ).permitAll()
 
+                // Public video streaming.
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/videos/*/stream"
                 ).permitAll()
 
+                // Public virtual gift catalogue and video gift summaries.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/gifts/catalog",
+                    "/api/gifts/videos/*/summary"
+                ).permitAll()
+
+                // All other endpoints require authentication.
                 .anyRequest().authenticated()
             )
 
